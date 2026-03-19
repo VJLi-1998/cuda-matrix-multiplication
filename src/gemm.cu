@@ -1,8 +1,8 @@
 #include "gemm.h"
 #include <cuda_runtime.h>
 
-// 用户提供的核函数（原样保留）
-__global__ void matrix_multiplication_kernel(const float* A, const float* B, float* C, 
+// V1: using shared memory
+__global__ void sgemm_kernel_v1(const float* A, const float* B, float* C, 
                                               int M, int K, int N) {
     // shared memory version
     __shared__ float SA[Bm][Bk];
@@ -66,8 +66,22 @@ __global__ void matrix_multiplication_kernel(const float* A, const float* B, flo
 
 // 辅助启动函数
 void launch_matrix_multiplication(const float* d_A, const float* d_B, float* d_C,
-                                  int M, int K, int N, cudaStream_t stream) {
-    dim3 block(BLOCK_SIZE);
-    dim3 grid((N + Bn - 1) / Bn, (M + Bm - 1) / Bm);
-    matrix_multiplication_kernel<<<grid, block, 0, stream>>>(d_A, d_B, d_C, M, K, N);
+                                  int M, int K, int N, int version, cudaStream_t stream) {
+    switch (version) {
+        case 1:
+            {
+                dim3 block(BLOCK_SIZE);
+                dim3 grid((N + Bn - 1) / Bn, (M + Bm - 1) / Bm);
+                sgemm_kernel_v1<<<grid, block, 0, stream>>>(d_A, d_B, d_C, M, K, N);
+            }
+            break;
+        case 2:
+
+            break;
+        case 3:
+
+            break;
+            
+    }
+    
 }

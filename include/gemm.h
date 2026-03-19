@@ -17,12 +17,10 @@ constexpr int BLOCK_C_COLS = BLOCK_SIZE / BLOCK_C_ROWS;
 constexpr int Tm = Bm / BLOCK_C_ROWS;
 constexpr int Tn = Bn / BLOCK_C_COLS;
 
-// 核函数声明
-__global__ void matrix_multiplication_kernel(const float* A, const float* B, float* C, 
-                                              int M, int K, int N);
+constexpr int TOTAL_VERSION = 1;
 
 // 辅助启动函数（自动计算网格和块大小）
 void launch_matrix_multiplication(const float* d_A, const float* d_B, float* d_C,
-                                  int M, int K, int N, cudaStream_t stream = 0);
+                                  int M, int K, int N, int version, cudaStream_t stream = 0);
 
 #endif // GEMM_H

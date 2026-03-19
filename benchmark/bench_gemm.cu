@@ -39,44 +39,11 @@ void run_benchmark(int M, int K, int N, int warmup = 5, int iterations = 10) {
     // 简单初始化（实际应用中应使用随机数，但性能测试对数值不敏感）
     cudaMemset(d_A, 0, size_a);
     cudaMemset(d_B, 0, size_b);
+    
+    double flops = 2.0 * M * N * K;
 
-    // 预热自定义核函数
-    for (int i = 0; i < warmup; ++i) {
-        launch_matrix_multiplication(d_A, d_B, d_C_mine, M, K, N);
-    }
-    cudaDeviceSynchronize();
-
-    // 测量自定义核函数，记录每次时间
-    std::vector<float> my_times;
-    my_times.reserve(iterations);
-    for (int i = 0; i < iterations; ++i) {
-        float t = time_kernel([&]() {
-            launch_matrix_multiplication(d_A, d_B, d_C_mine, M, K, N);
-        });
-        my_times.push_back(t);
-    }
-
-    // cuBLAS 预热
-    cublasHandle_t handle;
-    cublasCreate(&handle);
-    for (int i = 0; i < warmup; ++i) {
-        cublas_sgemm_row_major(handle, M, K, N, d_A, d_B, d_C_cublas);
-    }
-    cudaDeviceSynchronize();
-
-    // 测量 cuBLAS，记录每次时间
-    std::vector<float> cublas_times;
-    cublas_times.reserve(iterations);
-    for (int i = 0; i < iterations; ++i) {
-        float t = time_kernel([&]() {
-            cublas_sgemm_row_major(handle, M, K, N, d_A, d_B, d_C_cublas);
-        });
-        cublas_times.push_back(t);
-    }
-
-    cublasDestroy(handle);
-    cudaFree(d_A); cudaFree(d_B); cudaFree(d_C_mine); cudaFree(d_C_cublas);
-
+    std::cout << std::fixed << std::setprecision(3);
+    std::cout << "M=" << M << ", K=" << K << ", N=" << N << "\n";
     // 辅助统计函数：计算平均、最小、最大、标准差
     auto compute_stats = [](const std::vector<float>& times) {
         float sum = 0, min_val = times[0], max_val = times[0];
@@ -95,22 +62,59 @@ void run_benchmark(int M, int K, int N, int warmup = 5, int iterations = 10) {
         return std::make_tuple(mean, min_val, max_val, stddev);
     };
 
-    auto [my_mean, my_min, my_max, my_std] = compute_stats(my_times);
+    // cuBLAS 预热
+    cublasHandle_t handle;
+    cublasCreate(&handle);
+    for (int i = 0; i < warmup; ++i) {
+        cublas_sgemm_row_major(handle, M, K, N, d_A, d_B, d_C_cublas);
+    }
+    cudaDeviceSynchronize();
+
+    // 测量 cuBLAS，记录每次时间
+    std::vector<float> cublas_times;
+    cublas_times.reserve(iterations);
+    for (int i = 0; i < iterations; ++i) {
+        float t = time_kernel([&]() {
+            cublas_sgemm_row_major(handle, M, K, N, d_A, d_B, d_C_cublas);
+        });
+        cublas_times.push_back(t);
+    }
     auto [cub_mean, cub_min, cub_max, cub_std] = compute_stats(cublas_times);
 
-    double flops = 2.0 * M * N * K;
-    double my_tflops = flops / (my_mean * 1e6);      // ms -> s: /1000, 再乘1e-12 得 TFLOPS，合并后 /1e6
-    double cub_tflops = flops / (cub_mean * 1e6);
+    double cub_tflops = flops / (cub_mean * 1e9);
 
-    std::cout << std::fixed << std::setprecision(3);
-    std::cout << "M=" << M << ", K=" << K << ", N=" << N << "\n";
-    std::cout << "  My kernel:   avg=" << my_mean << " ms, min=" << my_min
-              << " ms, max=" << my_max << " ms, std=" << my_std << " ms, "
-              << my_tflops << " TFLOPS\n";
-    std::cout << "  cuBLAS:      avg=" << cub_mean << " ms, min=" << cub_min
+    std::cout << "  cuBLAS:\tavg=" << cub_mean << " ms, min=" << cub_min
               << " ms, max=" << cub_max << " ms, std=" << cub_std << " ms, "
               << cub_tflops << " TFLOPS\n";
-    std::cout << "  Speedup (avg): " << (cub_mean / my_mean) << "x\n\n";
+
+    for (int v = 1; v <= TOTAL_VERSION; ++v) {
+        // 预热自定义核函数
+        for (int i = 0; i < warmup; ++i) {
+            launch_matrix_multiplication(d_A, d_B, d_C_mine, M, K, N, v);
+        }
+        cudaDeviceSynchronize();
+
+        // 测量自定义核函数，记录每次时间
+        std::vector<float> my_times;
+        my_times.reserve(iterations);
+        for (int i = 0; i < iterations; ++i) {
+            float t = time_kernel([&]() {
+                launch_matrix_multiplication(d_A, d_B, d_C_mine, M, K, N, v);
+            });
+            my_times.push_back(t);
+        }
+
+        auto [my_mean, my_min, my_max, my_std] = compute_stats(my_times);
+        double my_tflops = flops / (my_mean * 1e9);
+        std::cout  << "  Version " << v << ":\tavg=" << my_mean << " ms, min=" << my_min
+                << " ms, max=" << my_max << " ms, std=" << my_std << " ms, "
+                << my_tflops << " TFLOPS " << "(" << (cub_mean / my_mean) << ")\n";
+    }
+
+
+    cublasDestroy(handle);
+    cudaFree(d_A); cudaFree(d_B); cudaFree(d_C_mine); cudaFree(d_C_cublas);
+
 }
 
 int main() {
