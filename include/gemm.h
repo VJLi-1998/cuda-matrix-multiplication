@@ -16,10 +16,15 @@ constexpr int BLOCK_B_ROWS = 8;
 constexpr int BLOCK_B_COLS = BLOCK_SIZE / BLOCK_B_ROWS;
 constexpr int BLOCK_C_ROWS = 16;
 constexpr int BLOCK_C_COLS = BLOCK_SIZE / BLOCK_C_ROWS;
+
+constexpr int LOG2_BLOCK_A_COLS = __builtin_ctz(BLOCK_A_COLS);
+constexpr int LOG2_BLOCK_B_COLS = __builtin_ctz(BLOCK_B_COLS);
+constexpr int LOG2_BLOCK_C_COLS = __builtin_ctz(BLOCK_C_COLS);
+
 constexpr int Tm = Bm / BLOCK_C_ROWS;
 constexpr int Tn = Bn / BLOCK_C_COLS;
 
-constexpr int TOTAL_VERSION = 2;
+constexpr int TOTAL_VERSION = 3;
 
 // 辅助启动函数（自动计算网格和块大小）
 void launch_matrix_multiplication(const float* d_A, const float* d_B, float* d_C,
